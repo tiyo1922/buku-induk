@@ -74,7 +74,7 @@ Cara menerbitkan versi baru:
    ```bash
    git commit -am "Versi 0.2.0" && git tag v0.2.0 && git push && git push origin v0.2.0
    ```
-4. GitHub Actions (`.github/workflows/rilis.yml`) membuat aplikasi Mac (Intel + Apple Silicon) dan Windows, lalu menerbitkan rilis berisi `BukuInduk-macos.zip`, `BukuInduk-windows-x64.zip`, installer `CLIRA-Setup-windows-x64.exe`, dan file `.sha256`-nya. Alamat repositori otomatis tertanam di aplikasi. Workflow ini juga bisa dijalankan manual dari tab **Actions** (Run workflow) untuk menguji build tanpa membuat rilis; hasilnya ada di bagian *Artifacts*.
+4. GitHub Actions (`.github/workflows/rilis.yml`) membuat aplikasi Mac (Intel + Apple Silicon) dan Windows, lalu menerbitkan rilis berisi `BukuInduk-macos.zip`, `BukuInduk-windows-x64.zip`, installer `CLIRA-macos.dmg` dan `CLIRA-Setup-windows-x64.exe`, dan file `.sha256`-nya. Alamat repositori otomatis tertanam di aplikasi. Workflow ini juga bisa dijalankan manual dari tab **Actions** (Run workflow) untuk menguji build tanpa membuat rilis; hasilnya ada di bagian *Artifacts*.
 
 Untuk build lokal, alamat repositori diatur lewat `BUKU_INDUK_REPO=pemilik/nama`. Tanpa itu, menu Pembaruan menampilkan "belum diatur".
 
@@ -131,3 +131,11 @@ Klik atau tekan tombol apa saja untuk melewatinya. `BUKU_INDUK_PEMBUKA_LAMBAT=5`
 - `AppId` di `clira.iss` tidak boleh diganti (dipakai untuk mengenali instalasi lama).
 
 `BukuInduk-windows-x64.zip` tetap diterbitkan sebagai versi portabel dan sebagai file yang diunduh fitur Pembaruan.
+
+## Installer Mac (DMG)
+
+`CLIRA-macos.dmg` dibuat oleh `mac/buat-dmg.sh` (setelah `mac/buat-app.sh`) memakai alat bawaan macOS.
+Saat dibuka, jendelanya menampilkan ikon CLIRA, panah, dan folder Applications (latar dari `mac/dmg/latar.svg`,
+digambar dengan `buku_induk svg-png`); pengguna tinggal menyeret CLIRA ke Applications.
+Di dalam DMG aplikasinya bernama `CLIRA.app`; zip untuk fitur Pembaruan tetap berisi `Buku Induk.app`
+(pembaruan mengganti aplikasi di tempatnya, apa pun namanya).

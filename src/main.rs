@@ -25,6 +25,20 @@ use std::path::PathBuf;
 ///   buku_induk pdf <file.xlsx> <file.pdf>
 fn mode_perintah(args: &[String]) -> Option<i32> {
     // Ikon aplikasi sebagai PNG: buku_induk ikon <ukuran> <file.png>  (dipakai mac/buat-app.sh)
+    if args.get(1).map(String::as_str) == Some("svg-png") {
+        // buku_induk svg-png <file.svg> <lebar> <tinggi> <file.png>
+        let (Some(svg), Some(l), Some(t), Some(f)) = (args.get(2), args.get(3).and_then(|v| v.parse().ok()), args.get(4).and_then(|v| v.parse().ok()), args.get(5)) else {
+            return Some(2);
+        };
+        let hasil = std::fs::read(svg).map_err(|e| e.to_string()).and_then(|b| logo::svg_ke_png(&b, l, t, std::path::Path::new(f)));
+        return Some(match hasil {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        });
+    }
     if args.get(1).map(String::as_str) == Some("ikon-ico") {
         // Buat ulang assets/logo/clira.ico: buku_induk ikon-ico assets/logo/clira.ico
         let Some(f) = args.get(2) else { return Some(2) };

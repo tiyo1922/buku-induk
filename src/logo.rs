@@ -12,6 +12,23 @@ pub fn gambar(svg: &[u8], ukuran: u32) -> Result<resvg::tiny_skia::Pixmap, Strin
     Ok(pix)
 }
 
+/// Gambar SVG apa pun ke PNG `lebar` × `tinggi` px, dengan font aplikasi (untuk teks di dalam SVG).
+/// Dipakai mac/buat-dmg.sh untuk latar jendela DMG.
+pub fn svg_ke_png(svg: &[u8], lebar: u32, tinggi: u32, tujuan: &std::path::Path) -> Result<(), String> {
+    let mut opsi = resvg::usvg::Options::default();
+    for f in [
+        &include_bytes!("../assets/font/PlusJakartaSans-Medium.ttf")[..],
+        &include_bytes!("../assets/font/PlusJakartaSans-Bold.ttf")[..],
+    ] {
+        opsi.fontdb_mut().load_font_data(f.to_vec());
+    }
+    let tree = resvg::usvg::Tree::from_data(svg, &opsi).map_err(|e| format!("SVG tidak terbaca: {e}"))?;
+    let mut pix = resvg::tiny_skia::Pixmap::new(lebar, tinggi).ok_or("Ukuran gambar tidak sah")?;
+    let (sx, sy) = (lebar as f32 / tree.size().width(), tinggi as f32 / tree.size().height());
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(sx, sy), &mut pix.as_mut());
+    std::fs::write(tujuan, pix.encode_png().map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
 /// Ikon jendela (dipakai Windows/Linux di bilah judul & taskbar).
 pub fn ikon_jendela() -> Option<eframe::egui::IconData> {
     let pix = gambar(IKON_SVG, 256).ok()?;

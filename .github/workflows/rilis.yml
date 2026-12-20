@@ -41,12 +41,19 @@ jobs:
           cd target
           ditto -c -k --keepParent "Buku Induk.app" BukuInduk-macos.zip
           shasum -a 256 BukuInduk-macos.zip | cut -d' ' -f1 > BukuInduk-macos.zip.sha256
+      - name: Installer DMG (CLIRA-macos.dmg)
+        run: |
+          sh mac/buat-dmg.sh
+          cd target
+          shasum -a 256 CLIRA-macos.dmg | cut -d' ' -f1 > CLIRA-macos.dmg.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: macos
           path: |
             target/BukuInduk-macos.zip
             target/BukuInduk-macos.zip.sha256
+            target/CLIRA-macos.dmg
+            target/CLIRA-macos.dmg.sha256
 
   windows:
     runs-on: windows-latest

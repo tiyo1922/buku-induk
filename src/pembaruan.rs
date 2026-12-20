@@ -173,16 +173,16 @@ fn sha256_file(p: &Path) -> Result<String, String> {
 
 // ---------------------------------------------------------------- lokasi aplikasi
 
-/// macOS: folder "Buku Induk.app" yang sedang berjalan.
+/// macOS: folder aplikasi (.app) yang sedang berjalan (CLIRA.app dari DMG atau Buku Induk.app dari zip).
 fn bundel_kini() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let bundel = exe
         .ancestors()
         .find(|p| p.extension().is_some_and(|e| e == "app"))
-        .ok_or("Pembaruan hanya bisa dipasang dari aplikasi Buku Induk.app.")?
+        .ok_or("Pembaruan hanya bisa dipasang dari aplikasi CLIRA yang terpasang (.app).")?
         .to_path_buf();
     if bundel.to_string_lossy().contains("/AppTranslocation/") {
-        return Err("Pindahkan Buku Induk ke folder Aplikasi (Applications) dulu, buka lagi, lalu perbarui.".into());
+        return Err("Pindahkan CLIRA ke folder Aplikasi (Applications) dulu, buka lagi, lalu perbarui.".into());
     }
     Ok(bundel)
 }
