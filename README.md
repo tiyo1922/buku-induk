@@ -74,7 +74,7 @@ Cara menerbitkan versi baru:
    ```bash
    git commit -am "Versi 0.2.0" && git tag v0.2.0 && git push && git push origin v0.2.0
    ```
-4. GitHub Actions (`.github/workflows/rilis.yml`) membuat aplikasi Mac (Intel + Apple Silicon) dan Windows, lalu menerbitkan rilis berisi `BukuInduk-macos.zip`, `BukuInduk-windows-x64.zip`, dan file `.sha256`-nya. Alamat repositori otomatis tertanam di aplikasi.
+4. GitHub Actions (`.github/workflows/rilis.yml`) membuat aplikasi Mac (Intel + Apple Silicon) dan Windows, lalu menerbitkan rilis berisi `BukuInduk-macos.zip`, `BukuInduk-windows-x64.zip`, installer `CLIRA-Setup-windows-x64.exe`, dan file `.sha256`-nya. Alamat repositori otomatis tertanam di aplikasi. Workflow ini juga bisa dijalankan manual dari tab **Actions** (Run workflow) untuk menguji build tanpa membuat rilis; hasilnya ada di bagian *Artifacts*.
 
 Untuk build lokal, alamat repositori diatur lewat `BUKU_INDUK_REPO=pemilik/nama`. Tanpa itu, menu Pembaruan menampilkan "belum diatur".
 
@@ -117,3 +117,17 @@ saat build di Windows; buat ulang file .ico setelah logo diubah dengan `buku_ind
 Saat aplikasi dibuka, logo dan nama CLIRA muncul di tengah layar; namanya memudar dan logonya meluncur ke sidebar (± 3 detik).
 Klik atau tekan tombol apa saja untuk melewatinya. `BUKU_INDUK_PEMBUKA_LAMBAT=5` memperlambat animasi
 5× untuk diperiksa; `BUKU_INDUK_PEMBUKA_LOG=1` mencetak frame rate animasi ke terminal.
+
+## Installer Windows
+
+`CLIRA-Setup-windows-x64.exe` dibuat dengan Inno Setup dari `windows/clira.iss`:
+
+- dipasang per pengguna ke `%LOCALAPPDATA%\Programs\CLIRA` (tidak perlu admin), dengan pintasan di Start Menu
+  dan pilihan ikon di Desktop; bisa di-uninstall dari **Settings → Apps**;
+- fitur Pembaruan di dalam aplikasi tetap bekerja (mengganti `CLIRA.exe` di folder itu) dan ikut memperbarui
+  nomor versi di daftar aplikasi Windows;
+- data (pengaturan, isian, foto, riwayat) disimpan terpisah di `%APPDATA%\Buku Induk Anak Didik`, sehingga tidak
+  ikut terhapus saat aplikasi di-uninstall atau dipasang ulang;
+- `AppId` di `clira.iss` tidak boleh diganti (dipakai untuk mengenali instalasi lama).
+
+`BukuInduk-windows-x64.zip` tetap diterbitkan sebagai versi portabel dan sebagai file yang diunduh fitur Pembaruan.

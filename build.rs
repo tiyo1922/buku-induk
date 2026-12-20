@@ -11,7 +11,7 @@ fn main() {
         .set("ProductName", "CLIRA")
         .set("FileDescription", "CLIRA — Buku Induk Anak Didik")
         .set("InternalName", "buku_induk")
-        .set("OriginalFilename", "Buku Induk.exe");
+        .set("OriginalFilename", "CLIRA.exe");
     if let Err(e) = res.compile() {
         // Di GitHub Actions (rilis) harus berhasil; di komputer sendiri cukup peringatan.
         if std::env::var_os("CI").is_some() {

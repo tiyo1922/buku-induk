@@ -212,10 +212,30 @@ pub fn bersihkan() {
             let _ = std::fs::remove_dir_all(&lama);
         } else if lama.exists() {
             let _ = std::fs::remove_file(&lama);
+            // Baru saja diperbarui dari dalam aplikasi: samakan nomor versi di daftar aplikasi Windows.
+            #[cfg(windows)]
+            catat_versi_terpasang();
         }
     }
     if let Ok(f) = folder_siap() {
         let _ = std::fs::remove_dir_all(f);
+    }
+}
+
+/// AppId installer Windows (windows/clira.iss). Inno Setup mendaftarkan aplikasi di kunci ini.
+#[cfg(windows)]
+const KUNCI_UNINSTALL: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8BCEB53A-64D8-437C-9601-2A245C276ADB}_is1";
+
+/// Perbarui "DisplayVersion" di Settings → Apps bila CLIRA dipasang lewat installer
+/// (versi portabel dari zip tidak punya kunci ini, jadi tidak diubah apa-apa).
+#[cfg(windows)]
+fn catat_versi_terpasang() {
+    use std::os::windows::process::CommandExt;
+    let reg = |args: &[&str]| Command::new("reg").args(args).creation_flags(0x0800_0000).output().map(|o| o.status.success()).unwrap_or(false);
+    if reg(&["query", KUNCI_UNINSTALL]) {
+        let versi = env!("CARGO_PKG_VERSION");
+        reg(&["add", KUNCI_UNINSTALL, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", versi, "/f"]);
+        reg(&["add", KUNCI_UNINSTALL, "/v", "DisplayName", "/t", "REG_SZ", "/d", "CLIRA — Buku Induk Anak Didik", "/f"]);
     }
 }
 
