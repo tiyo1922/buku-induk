@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>CLIRA</string>
+<key>CFBundleDisplayName</key><string>CLIRA</string>
+<key>CFBundleIconFile</key><string>clira</string>
+<key>CFBundleIdentifier</key><string>id.sekolah.bukuinduk</string>
+<key>CFBundleExecutable</key><string>buku_induk</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>CFBundleDocumentTypes</key><array><dict>
+  <key>CFBundleTypeName</key><string>Excel</string>
+  <key>CFBundleTypeRole</key><string>Viewer</string>
+  <key>LSHandlerRank</key><string>Alternate</string>
+  <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>xls</string></array>
+</dict></array>
+</dict></plist>

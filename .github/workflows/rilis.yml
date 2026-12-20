@@ -1,0 +1,82 @@
+# Membuat rilis otomatis saat tag versi dikirim, mis.:
+#   git tag v0.2.0 && git push origin v0.2.0
+# Hasilnya dipakai fitur "Pembaruan" di dalam aplikasi.
+name: Rilis
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  # Aplikasi memeriksa pembaruan ke repositori ini.
+  BUKU_INDUK_REPO: ${{ github.repository }}
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cocokkan tag dengan versi Cargo.toml
+        run: |
+          VERSI=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "v$VERSI" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} tidak sama dengan versi Cargo.toml ($VERSI)"; exit 1; }
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test --release
+      - name: Biner universal (Intel + Apple Silicon)
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          lipo -create -output target/buku_induk-universal \
+            target/aarch64-apple-darwin/release/buku_induk \
+            target/x86_64-apple-darwin/release/buku_induk
+      - name: Paket aplikasi
+        run: |
+          BIN=target/buku_induk-universal sh mac/buat-app.sh release
+          cd target
+          ditto -c -k --keepParent "Buku Induk.app" BukuInduk-macos.zip
+          shasum -a 256 BukuInduk-macos.zip | cut -d' ' -f1 > BukuInduk-macos.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            target/BukuInduk-macos.zip
+            target/BukuInduk-macos.zip.sha256
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release
+      - name: Paket aplikasi
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force paket | Out-Null
+          Copy-Item target/release/buku_induk.exe "paket/Buku Induk.exe"
+          Compress-Archive -Path "paket/Buku Induk.exe" -DestinationPath BukuInduk-windows-x64.zip
+          (Get-FileHash BukuInduk-windows-x64.zip -Algorithm SHA256).Hash.ToLower() | Set-Content -NoNewline BukuInduk-windows-x64.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            BukuInduk-windows-x64.zip
+            BukuInduk-windows-x64.zip.sha256
+
+  terbitkan:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: hasil
+          merge-multiple: true
+      - name: Buat rilis GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CATATAN=""
+          if [ -f "catatan-rilis/${GITHUB_REF_NAME}.md" ]; then CATATAN="--notes-file catatan-rilis/${GITHUB_REF_NAME}.md"; else CATATAN="--generate-notes"; fi
+          gh release create "${GITHUB_REF_NAME}" hasil/* --title "CLIRA ${GITHUB_REF_NAME}" $CATATAN
