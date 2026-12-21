@@ -1,1 +1,4 @@
 /target
+
+# SumatraPDF diunduh saat build Windows (lihat .github/workflows/rilis.yml)
+/windows/sumatra/SumatraPDF.exe

@@ -1,11 +1,13 @@
 //! Cetak langsung ke printer.
 //!
 //! macOS & Linux: lewat CUPS (`lpstat` untuk daftar printer, `lp` untuk mengirim).
-//! Windows: daftar printer dari sistem (Win32_Printer); PDF dibuka dengan aplikasi PDF bawaan
-//! untuk dicetak dari sana.
+//! Windows: daftar printer dari sistem (Win32_Printer); PDF dikirim lewat SumatraPDF yang
+//! dipasang bersama CLIRA oleh installer. Tanpa SumatraPDF (mis. versi portabel), PDF dibuka
+//! dengan aplikasi PDF bawaan untuk dicetak dari sana.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
 use crate::isian::Kertas;
 
@@ -40,10 +42,75 @@ impl StatusPrinter {
     }
 }
 
-/// Apakah komputer ini bisa mengirim langsung ke printer (CUPS tersedia). Diperiksa sekali saja.
+/// Apakah komputer ini bisa mengirim langsung ke printer (CUPS, atau SumatraPDF di Windows).
+/// Diperiksa sekali saja.
 pub fn bisa_langsung() -> bool {
     static ADA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ADA.get_or_init(|| cfg!(unix) && Command::new("lpstat").arg("-r").output().is_ok())
+    *ADA.get_or_init(|| if cfg!(windows) { sumatra().is_some() } else { cfg!(unix) && Command::new("lpstat").arg("-r").output().is_ok() })
+}
+
+/// Letak SumatraPDF.exe: di samping CLIRA.exe (dipasang installer), atau SumatraPDF yang sudah
+/// terpasang sendiri di komputer.
+pub fn sumatra() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let mut calon = Vec::new();
+    if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        calon.push(d.join("SumatraPDF.exe"));
+    }
+    for (var, sub) in [("LOCALAPPDATA", "SumatraPDF"), ("ProgramFiles", "SumatraPDF"), ("ProgramFiles(x86)", "SumatraPDF")] {
+        if let Some(v) = std::env::var_os(var) {
+            calon.push(PathBuf::from(v).join(sub).join("SumatraPDF.exe"));
+        }
+    }
+    calon.into_iter().find(|p| p.is_file())
+}
+
+/// Hasil pengiriman yang berjalan di latar (Windows): diambil aplikasi untuk ditampilkan.
+static LAPORAN: Mutex<Vec<Result<String, String>>> = Mutex::new(Vec::new());
+
+/// Ambil hasil pengiriman cetak di latar yang sudah selesai (paling lama dulu).
+pub fn ambil_laporan() -> Vec<Result<String, String>> {
+    LAPORAN.lock().map(|mut l| std::mem::take(&mut *l)).unwrap_or_default()
+}
+
+/// Daftar pekerjaan cetak SumatraPDF (argumen setiap pemanggilan) untuk satu PDF.
+/// SumatraPDF 3.6 belum punya pilihan susun (collate), jadi "susun per salinan" dikirim sebagai
+/// satu pekerjaan per salinan; tanpa susun, salinan diminta sekaligus ("3x" = 1,1,1, 2,2,2, …).
+pub fn argumen_sumatra(o: &OpsiCetak, pdf: &str) -> Vec<Vec<String>> {
+    let salinan = o.salinan.clamp(1, 99);
+    let mut atur = vec![
+        "noscale".to_string(), // ukuran asli: margin lembar sudah diatur
+        match o.sisi {
+            Sisi::Satu => "simplex",
+            Sisi::TepiPanjang => "duplexlong",
+            Sisi::TepiPendek => "duplexshort",
+        }
+        .to_string(),
+    ];
+    match o.kertas {
+        Some(Kertas::A4) => atur.push("paper=A4".into()),
+        // F4 / Folio: DMPAPER_FOLIO (8,5 × 13 inci ≈ 215,9 × 330,2 mm).
+        Some(Kertas::F4) => atur.push("paperkind=14".into()),
+        None => {}
+    }
+    let (jumlah_kerja, per_kerja) = if o.susun && salinan > 1 { (salinan, 1) } else { (1, salinan) };
+    if per_kerja > 1 {
+        atur.push(format!("{per_kerja}x"));
+    }
+    let satu = {
+        let mut a = Vec::new();
+        if o.printer.is_empty() {
+            a.push("-print-to-default".to_string());
+        } else {
+            a.push("-print-to".to_string());
+            a.push(o.printer.clone());
+        }
+        a.extend(["-print-settings".to_string(), atur.join(","), "-silent".to_string(), pdf.to_string()]);
+        a
+    };
+    vec![satu; jumlah_kerja as usize]
 }
 
 /// Apakah daftar printer bisa dibaca (CUPS di macOS/Linux, atau Windows).
@@ -193,8 +260,43 @@ pub struct OpsiCetak {
 }
 
 /// Kirim file PDF ke printer. Mengembalikan pesan dari sistem cetak (mis. nomor antrean).
+/// Di Windows dengan SumatraPDF, pengiriman berjalan di latar dan file PDF dihapus sesudahnya;
+/// hasilnya diambil lewat [`ambil_laporan`].
 pub fn kirim(pdf: &Path, o: &OpsiCetak) -> Result<String, String> {
     if !cfg!(unix) {
+        if let Some(exe) = sumatra() {
+            let kerja = argumen_sumatra(o, &pdf.to_string_lossy());
+            let pdf = pdf.to_path_buf();
+            std::thread::spawn(move || {
+                let mut hasil = Ok(String::new());
+                for args in kerja {
+                    let mut c = Command::new(&exe);
+                    c.args(&args);
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        c.creation_flags(0x0800_0000);
+                    }
+                    match c.status() {
+                        Ok(s) if s.success() => {}
+                        Ok(_) => {
+                            hasil = Err("Printer menolak pekerjaan cetak. Periksa printer, lalu coba lagi.".into());
+                            break;
+                        }
+                        Err(e) => {
+                            hasil = Err(format!("SumatraPDF tidak bisa dijalankan: {e}"));
+                            break;
+                        }
+                    }
+                }
+                // Data anak tidak ditinggal di folder sementara.
+                let _ = std::fs::remove_file(&pdf);
+                if let Ok(mut l) = LAPORAN.lock() {
+                    l.push(hasil);
+                }
+            });
+            return Ok(String::new());
+        }
         open::that(pdf).map_err(|e| format!("PDF tidak bisa dibuka: {e}"))?;
         return Ok("PDF dibuka. Cetak dari aplikasi PDF yang muncul.".into());
     }
@@ -236,6 +338,21 @@ pub fn kirim(pdf: &Path, o: &OpsiCetak) -> Result<String, String> {
 #[cfg(test)]
 mod uji {
     use super::*;
+
+    #[test]
+    fn argumen_sumatra_cetak() {
+        let o = OpsiCetak { printer: "EPSON L3210".into(), salinan: 3, susun: true, sisi: Sisi::TepiPanjang, kertas: Some(Kertas::F4) };
+        let k = argumen_sumatra(&o, "C:\\t\\a.pdf");
+        // Susun: satu pekerjaan per salinan, masing-masing 1×.
+        assert_eq!(k.len(), 3);
+        assert_eq!(k[0], ["-print-to", "EPSON L3210", "-print-settings", "noscale,duplexlong,paperkind=14", "-silent", "C:\\t\\a.pdf"]);
+        let o2 = OpsiCetak { printer: String::new(), salinan: 2, susun: false, sisi: Sisi::Satu, kertas: Some(Kertas::A4) };
+        let k2 = argumen_sumatra(&o2, "a.pdf");
+        assert_eq!(k2.len(), 1);
+        assert_eq!(k2[0], ["-print-to-default", "-print-settings", "noscale,simplex,paper=A4,2x", "-silent", "a.pdf"]);
+        let o3 = OpsiCetak { printer: "P".into(), salinan: 1, susun: true, sisi: Sisi::TepiPendek, kertas: None };
+        assert_eq!(argumen_sumatra(&o3, "a.pdf")[0][3], "noscale,duplexshort");
+    }
 
     #[test]
     fn baca_win32_printer() {

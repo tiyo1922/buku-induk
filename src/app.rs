@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cetak::{HasilCetak, baca_template, cetak, dokumen_cetak};
 use crate::pembaruan::{self, Keadaan, Pembaruan};
+use crate::printer;
 use crate::docx::kode_di_template;
 use crate::excel::{DataExcel, KOLOM_PENTING, Siswa, baca_excel, kolom_hilang, terapkan_peta};
 use crate::isian::{
@@ -832,6 +833,12 @@ impl eframe::App for AppBukuInduk {
         self.periksa_impor_foto();
         self.ui_dialog_pulihkan(&ctx);
         self.ui_dialog_simpan_excel(&ctx);
+        // Hasil cetak yang dikirim di latar (Windows): beri tahu bila gagal.
+        for r in printer::ambil_laporan() {
+            if let Err(e) = r {
+                self.toast_baru(e, Nada::Bahaya);
+            }
+        }
         self.ui_toast(&ctx);
         self.ui_pembuka(&ctx);
     }

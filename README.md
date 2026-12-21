@@ -130,7 +130,14 @@ Klik atau tekan tombol apa saja untuk melewatinya. `BUKU_INDUK_PEMBUKA_LAMBAT=5`
   ikut terhapus saat aplikasi di-uninstall atau dipasang ulang;
 - `AppId` di `clira.iss` tidak boleh diganti (dipakai untuk mengenali instalasi lama).
 
+- cetak langsung ke printer memakai **SumatraPDF** (GPLv3, disertakan apa adanya beserta lisensinya di
+  `SumatraPDF-lisensi\`). Versi dan sidik jari SHA-256-nya dikunci di `rilis.yml`; untuk mengganti versi, ubah
+  `SUMATRA_VERSI` dan `SUMATRA_SHA256` sekaligus. Pilihan dialog Cetak diteruskan: printer, salinan,
+  susun per salinan (satu pekerjaan per salinan), bolak-balik, dan kertas A4 / F4 (Folio).
+
 `BukuInduk-windows-x64.zip` tetap diterbitkan sebagai versi portabel dan sebagai file yang diunduh fitur Pembaruan.
+Versi portabel tidak berisi SumatraPDF: di sana PDF dibuka untuk dicetak dari aplikasi PDF (kecuali SumatraPDF
+sudah terpasang sendiri di komputer itu).
 
 ## Installer Mac (DMG)
 

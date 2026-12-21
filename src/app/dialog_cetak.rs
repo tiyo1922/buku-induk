@@ -207,7 +207,9 @@ impl AppBukuInduk {
             kertas: if p.pakai_template_sendiri { None } else { Some(p.kertas) },
         };
         let hasil = self.buat_pdf().and_then(|(pdf, n)| {
-            let path = std::env::temp_dir().join(format!("buku-induk-cetak-{}.pdf", std::process::id()));
+            // Nama unik: di Windows pengiriman berjalan di latar, cetakan berikutnya tidak boleh menimpa file ini.
+            let unik = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            let path = std::env::temp_dir().join(format!("buku-induk-cetak-{}-{unik}.pdf", std::process::id()));
             std::fs::write(&path, &pdf).map_err(|e| format!("File cetak tidak bisa disiapkan: {e}"))?;
             let r = printer::kirim(&path, &opsi);
             if cfg!(unix) {
@@ -221,7 +223,7 @@ impl AppBukuInduk {
                 let c = &self.cetak_dlg;
                 let label = c.printer_daftar.iter().find(|p| p.nama == c.printer_pilih).map(|p| p.label.clone()).unwrap_or_else(|| "printer".into());
                 let salinan = if c.salinan > 1 { format!(" × {} salinan", c.salinan) } else { String::new() };
-                let t = if cfg!(unix) {
+                let t = if printer::bisa_langsung() {
                     format!("{n} halaman{salinan} dikirim ke {label}")
                 } else if c.printer_pilih.is_empty() {
                     "PDF dibuka untuk dicetak".to_string()

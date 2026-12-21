@@ -67,6 +67,20 @@ jobs:
           Copy-Item target/release/buku_induk.exe "paket/Buku Induk.exe"
           Compress-Archive -Path "paket/Buku Induk.exe" -DestinationPath BukuInduk-windows-x64.zip
           (Get-FileHash BukuInduk-windows-x64.zip -Algorithm SHA256).Hash.ToLower() | Set-Content -NoNewline BukuInduk-windows-x64.zip.sha256
+      - name: SumatraPDF untuk cetak langsung (versi & sidik jari dikunci)
+        shell: pwsh
+        env:
+          SUMATRA_VERSI: "3.6.1"
+          SUMATRA_SHA256: "98b33a518d42986856d225064b0cd2d3643ecf78cbf84ab873d26cc51877a544"
+        run: |
+          $url = "https://www.sumatrapdfreader.org/dl/rel/$env:SUMATRA_VERSI/SumatraPDF-$env:SUMATRA_VERSI-64.zip"
+          Invoke-WebRequest $url -OutFile sumatra.zip
+          $sha = (Get-FileHash sumatra.zip -Algorithm SHA256).Hash.ToLower()
+          if ($sha -ne $env:SUMATRA_SHA256) { throw "Sidik jari SumatraPDF tidak cocok: $sha" }
+          Expand-Archive sumatra.zip -DestinationPath sumatra-zip
+          $exe = Get-ChildItem sumatra-zip -Recurse -Filter "SumatraPDF*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "SumatraPDF.exe tidak ada di dalam zip" }
+          Copy-Item $exe.FullName windows\sumatra\SumatraPDF.exe
       - name: Installer (CLIRA-Setup-windows-x64.exe)
         shell: pwsh
         run: |

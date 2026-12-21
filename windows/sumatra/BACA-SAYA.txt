@@ -1,0 +1,15 @@
+SumatraPDF di dalam CLIRA
+=========================
+
+CLIRA memakai SumatraPDF hanya untuk mengirim lembar buku induk (PDF) langsung ke printer
+di Windows. SumatraPDF.exe disertakan apa adanya, tanpa diubah.
+
+  Program  : SumatraPDF 3.6.1 (64-bit, versi portabel)
+  Pembuat  : SumatraPDF project authors (Krzysztof Kowalczyk dkk.)
+  Situs    : https://www.sumatrapdfreader.org
+  Lisensi  : GNU General Public License versi 3 (lihat COPYING.txt di folder ini)
+  Kode     : https://github.com/sumatrapdfreader/sumatrapdf (tag 3.6.1rel)
+
+SumatraPDF is free software licensed under the GNU General Public License v3.
+The complete corresponding source code is available at the URL above.
+It is distributed here unmodified, alongside CLIRA, as a separate program.

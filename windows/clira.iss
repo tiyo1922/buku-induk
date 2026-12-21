@@ -90,6 +90,10 @@ Name: "desktopicon"; Description: "{cm:IkonDesktop}"; GroupDescription: "{cm:Tam
 
 [Files]
 Source: "..\target\release\buku_induk.exe"; DestDir: "{app}"; DestName: "CLIRA.exe"; Flags: ignoreversion
+; SumatraPDF (GPLv3) untuk cetak langsung ke printer; diunduh saat build, lihat rilis.yml.
+Source: "sumatra\SumatraPDF.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "sumatra\COPYING.txt"; DestDir: "{app}\SumatraPDF-lisensi"; Flags: ignoreversion
+Source: "sumatra\BACA-SAYA.txt"; DestDir: "{app}\SumatraPDF-lisensi"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\CLIRA"; Filename: "{app}\CLIRA.exe"; Comment: "Buku Induk Anak Didik TK"
@@ -102,3 +106,6 @@ Filename: "{app}\CLIRA.exe"; Description: "{cm:Buka}"; Flags: nowait postinstall
 ; Sisa dari fitur Pembaruan di dalam aplikasi.
 Type: files; Name: "{app}\.CLIRA.exe.lama"
 Type: filesandordirs; Name: "{app}\pembaruan-baru"
+; Pengaturan & cache yang dibuat SumatraPDF versi portabel di sampingnya.
+Type: files; Name: "{app}\SumatraPDF-settings.txt"
+Type: filesandordirs; Name: "{app}\sumatrapdfcache"
