@@ -1,7 +1,8 @@
 //! Cetak langsung ke printer.
 //!
 //! macOS & Linux: lewat CUPS (`lpstat` untuk daftar printer, `lp` untuk mengirim).
-//! Windows: PDF dibuka dengan aplikasi PDF bawaan untuk dicetak dari sana.
+//! Windows: daftar printer dari sistem (Win32_Printer); PDF dibuka dengan aplikasi PDF bawaan
+//! untuk dicetak dari sana.
 
 use std::path::Path;
 use std::process::Command;
@@ -39,14 +40,84 @@ impl StatusPrinter {
     }
 }
 
-/// Apakah komputer ini bisa mengirim langsung ke printer (CUPS tersedia).
+/// Apakah komputer ini bisa mengirim langsung ke printer (CUPS tersedia). Diperiksa sekali saja.
 pub fn bisa_langsung() -> bool {
-    cfg!(unix) && Command::new("lpstat").arg("-r").output().is_ok()
+    static ADA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ADA.get_or_init(|| cfg!(unix) && Command::new("lpstat").arg("-r").output().is_ok())
 }
 
-/// Daftar printer yang terpasang. Kosong jika tidak ada atau bukan macOS/Linux.
+/// Apakah daftar printer bisa dibaca (CUPS di macOS/Linux, atau Windows).
+pub fn bisa_deteksi() -> bool {
+    cfg!(windows) || bisa_langsung()
+}
+
+/// Daftar printer yang terpasang. Bisa memakan waktu (di Windows ± 1 detik): panggil di luar UI.
 pub fn daftar() -> Vec<Printer> {
-    if !cfg!(unix) {
+    #[cfg(windows)]
+    return daftar_windows();
+    #[cfg(not(windows))]
+    daftar_cups()
+}
+
+#[cfg(windows)]
+fn daftar_windows() -> Vec<Printer> {
+    use std::os::windows::process::CommandExt;
+    let skrip = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
+        ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Printer | \
+        Select-Object Name, Default, WorkOffline, PrinterStatus, Location)";
+    Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", skrip])
+        .creation_flags(0x0800_0000) // tanpa jendela konsol
+        .output()
+        .map(|o| urai_windows(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or_default()
+}
+
+/// Urai keluaran Win32_Printer (JSON: satu objek atau daftar). Printer utama diletakkan paling atas.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn urai_windows(json: &str) -> Vec<Printer> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json.trim().trim_start_matches('\u{feff}')) else {
+        return Vec::new();
+    };
+    let isi = match v {
+        serde_json::Value::Array(a) => a,
+        o @ serde_json::Value::Object(_) => vec![o],
+        _ => Vec::new(),
+    };
+    let mut hasil: Vec<Printer> = isi
+        .iter()
+        .filter_map(|p| {
+            let nama = p.get("Name")?.as_str()?.trim().to_string();
+            if nama.is_empty() {
+                return None;
+            }
+            // PrinterStatus: 3 siap, 4 mencetak, 5 pemanasan, 6 dihentikan, 7 offline.
+            let kode = p.get("PrinterStatus").and_then(|k| k.as_u64()).unwrap_or(3);
+            let status = if p.get("WorkOffline").and_then(|b| b.as_bool()).unwrap_or(false) || kode == 7 {
+                StatusPrinter::Offline
+            } else if kode == 6 {
+                StatusPrinter::Nonaktif
+            } else if kode == 4 || kode == 5 {
+                StatusPrinter::Sibuk
+            } else {
+                StatusPrinter::Siap
+            };
+            Some(Printer {
+                label: nama.clone(),
+                nama,
+                bawaan: p.get("Default").and_then(|b| b.as_bool()).unwrap_or(false),
+                lokasi: p.get("Location").and_then(|l| l.as_str()).unwrap_or("").trim().to_string(),
+                status,
+            })
+        })
+        .collect();
+    hasil.sort_by_key(|p| !p.bawaan);
+    hasil
+}
+
+#[cfg(not(windows))]
+fn daftar_cups() -> Vec<Printer> {
+    if !bisa_langsung() {
         return Vec::new();
     }
     let jalankan = |arg: &[&str]| {
@@ -65,6 +136,7 @@ pub fn daftar() -> Vec<Printer> {
 }
 
 /// Baca keluaran `lpstat -l -p` menjadi daftar printer.
+#[cfg_attr(windows, allow(dead_code))]
 fn urai_lpstat(keluaran: &str, bawaan: &str) -> Vec<Printer> {
     let mut daftar: Vec<Printer> = Vec::new();
     for baris in keluaran.lines() {
@@ -164,6 +236,25 @@ pub fn kirim(pdf: &Path, o: &OpsiCetak) -> Result<String, String> {
 #[cfg(test)]
 mod uji {
     use super::*;
+
+    #[test]
+    fn baca_win32_printer() {
+        let banyak = r#"[{"Name":"Microsoft Print to PDF","Default":false,"WorkOffline":false,"PrinterStatus":3,"Location":null},
+            {"Name":"EPSON L3210 Series","Default":true,"WorkOffline":false,"PrinterStatus":3,"Location":"Ruang TU"},
+            {"Name":"Canon G2010","Default":false,"WorkOffline":true,"PrinterStatus":3,"Location":""},
+            {"Name":"HP Kantor","Default":false,"WorkOffline":false,"PrinterStatus":4,"Location":""}]"#;
+        let d = urai_windows(banyak);
+        assert_eq!(d.len(), 4);
+        assert_eq!(d[0].nama, "EPSON L3210 Series");
+        assert!(d[0].bawaan && d[0].status == StatusPrinter::Siap && d[0].lokasi == "Ruang TU");
+        assert_eq!(d.iter().find(|p| p.nama == "Canon G2010").unwrap().status, StatusPrinter::Offline);
+        assert_eq!(d.iter().find(|p| p.nama == "HP Kantor").unwrap().status, StatusPrinter::Sibuk);
+        // Satu printer saja: PowerShell bisa mengeluarkan objek, bukan daftar.
+        let satu = urai_windows("\u{feff}{\"Name\":\"Brother DCP\",\"Default\":true,\"PrinterStatus\":7}\r\n");
+        assert_eq!(satu.len(), 1);
+        assert_eq!(satu[0].status, StatusPrinter::Offline);
+        assert!(urai_windows("").is_empty());
+    }
 
     #[test]
     fn baca_lpstat() {

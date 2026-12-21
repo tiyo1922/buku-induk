@@ -29,6 +29,8 @@ pub(super) struct SiapCetak {
 
 pub(super) struct KeadaanCetak {
     printer_daftar: Vec<Printer>,
+    /// Daftar printer yang sedang dibaca di latar (di Windows bisa ± 1 detik).
+    printer_muat: Option<std::sync::mpsc::Receiver<Vec<Printer>>>,
     printer_pilih: String,
     salinan: u32,
     susun: bool,
@@ -54,6 +56,7 @@ impl Default for KeadaanCetak {
     fn default() -> Self {
         Self {
             printer_daftar: Vec::new(),
+            printer_muat: None,
             printer_pilih: String::new(),
             salinan: 1,
             susun: true,
@@ -133,15 +136,13 @@ impl SiapCetak {
 impl AppBukuInduk {
     pub(super) fn buka_dialog_cetak(&mut self) {
         let c = &mut self.cetak_dlg;
-        c.printer_daftar = printer::daftar();
-        if !c.printer_daftar.iter().any(|p| p.nama == c.printer_pilih) {
-            c.printer_pilih = c
-                .printer_daftar
-                .iter()
-                .find(|p| p.bawaan)
-                .or(c.printer_daftar.first())
-                .map(|p| p.nama.clone())
-                .unwrap_or_default();
+        if printer::bisa_deteksi() {
+            // Dibaca di latar supaya dialog langsung terbuka; daftar lama tetap tampil sementara.
+            let (kirim, terima) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = kirim.send(printer::daftar());
+            });
+            c.printer_muat = Some(terima);
         }
         c.pesan = None;
         c.mode = ModeHalaman::Semua;
@@ -220,7 +221,13 @@ impl AppBukuInduk {
                 let c = &self.cetak_dlg;
                 let label = c.printer_daftar.iter().find(|p| p.nama == c.printer_pilih).map(|p| p.label.clone()).unwrap_or_else(|| "printer".into());
                 let salinan = if c.salinan > 1 { format!(" × {} salinan", c.salinan) } else { String::new() };
-                let t = if cfg!(unix) { format!("{n} halaman{salinan} dikirim ke {label}") } else { "PDF dibuka untuk dicetak".to_string() };
+                let t = if cfg!(unix) {
+                    format!("{n} halaman{salinan} dikirim ke {label}")
+                } else if c.printer_pilih.is_empty() {
+                    "PDF dibuka untuk dicetak".to_string()
+                } else {
+                    format!("PDF dibuka — cetak ke {label} dari aplikasi PDF")
+                };
                 self.toast_baru(t, Nada::Sukses);
                 self.dialog_cetak = false;
             }
@@ -244,12 +251,38 @@ impl AppBukuInduk {
         }
     }
 
+    /// Pasang daftar printer yang selesai dibaca, dan pilih printer utama bila pilihan lama tidak ada.
+    fn terima_printer(&mut self, ctx: &egui::Context) {
+        let c = &mut self.cetak_dlg;
+        let Some(t) = &c.printer_muat else { return };
+        match t.try_recv() {
+            Ok(daftar) => {
+                c.printer_daftar = daftar;
+                c.printer_muat = None;
+                if !c.printer_daftar.iter().any(|p| p.nama == c.printer_pilih) {
+                    c.printer_pilih = c
+                        .printer_daftar
+                        .iter()
+                        .find(|p| p.bawaan)
+                        .or(c.printer_daftar.first())
+                        .map(|p| p.nama.clone())
+                        .unwrap_or_default();
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => c.printer_muat = None,
+        }
+    }
+
     pub(super) fn ui_dialog_cetak(&mut self, ctx: &egui::Context) {
         if !self.dialog_cetak {
             return;
         }
         self.siapkan_cetak();
+        self.terima_printer(ctx);
         let langsung = printer::bisa_langsung();
+        let deteksi = printer::bisa_deteksi();
+        let mencari = self.cetak_dlg.printer_muat.is_some() && self.cetak_dlg.printer_daftar.is_empty();
         let pakai_sendiri = self.simpan.pengaturan.pakai_template_sendiri;
         let n_anak = self.daftar_cetak().len();
         let teks_cakupan = self.cakupan.teks();
@@ -291,6 +324,7 @@ impl AppBukuInduk {
 
                 let KeadaanCetak {
                     printer_daftar,
+                    printer_muat: _,
                     printer_pilih,
                     salinan,
                     susun,
@@ -361,8 +395,11 @@ impl AppBukuInduk {
                         // ---- Printer & kertas
                         kotak(ui, |ui| {
                             baris_isian(ui, "Printer", |ui| {
-                                if !langsung {
+                                if !deteksi {
                                     ui.label(teks("PDF dibuka di aplikasi PDF komputer ini", 13.5));
+                                } else if mencari {
+                                    ui.add(egui::Spinner::new().size(14.0).color(PRIMER));
+                                    ui.label(lembut("Mencari printer…").size(13.5));
                                 } else if printer_daftar.is_empty() {
                                     ui.label(teks("Belum ada printer terpasang", 13.5).color(BAHAYA));
                                 } else {
@@ -395,10 +432,22 @@ impl AppBukuInduk {
                                     ui.add_space(LEBAR_LABEL + 8.0);
                                     ui.add(egui::Label::new(teks(ket, 12.5).color(w)).wrap());
                                 });
-                            } else if langsung && printer_daftar.is_empty() {
+                            } else if deteksi && !mencari && printer_daftar.is_empty() {
+                                let saran = if cfg!(windows) {
+                                    "Tambahkan printer di Settings → Bluetooth & devices → Printers & scanners, atau simpan sebagai PDF."
+                                } else {
+                                    "Tambahkan printer di Pengaturan Sistem → Printer & Pemindai, atau simpan sebagai PDF."
+                                };
                                 ui.horizontal(|ui| {
                                     ui.add_space(LEBAR_LABEL + 8.0);
-                                    ui.add(egui::Label::new(lembut("Tambahkan printer di Pengaturan Sistem → Printer & Pemindai, atau simpan sebagai PDF.").size(12.5)).wrap());
+                                    ui.add(egui::Label::new(lembut(saran).size(12.5)).wrap());
+                                });
+                            }
+                            if deteksi && !langsung && printer_aktif.is_some() {
+                                // Windows: pengiriman masih lewat aplikasi PDF.
+                                ui.horizontal(|ui| {
+                                    ui.add_space(LEBAR_LABEL + 8.0);
+                                    ui.add(egui::Label::new(lembut("PDF akan dibuka dulu; pilih printer ini di jendela cetak aplikasi PDF.").size(12.5)).wrap());
                                 });
                             }
                             ui.add_space(2.0);
@@ -697,7 +746,7 @@ fn warna_status(s: Option<StatusPrinter>) -> (Color32, &'static str) {
         Some(StatusPrinter::Siap) => (SUKSES, "Printer siap."),
         Some(StatusPrinter::Sibuk) => (PERINGATAN, "Printer sedang mencetak. Pekerjaan baru menunggu giliran."),
         Some(StatusPrinter::Offline) => (BAHAYA, "Printer sedang offline. Pekerjaan cetak akan menunggu di antrean sampai printer menyala."),
-        Some(StatusPrinter::Nonaktif) => (BAHAYA, "Printer dinonaktifkan di Pengaturan Sistem. Aktifkan dulu agar bisa mencetak."),
+        Some(StatusPrinter::Nonaktif) => (BAHAYA, "Printer dijeda atau dinonaktifkan. Aktifkan dulu di pengaturan printer agar bisa mencetak."),
         None => (TEKS_PUDAR, ""),
     }
 }
