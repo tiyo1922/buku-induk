@@ -139,3 +139,13 @@ Saat dibuka, jendelanya menampilkan ikon CLIRA, panah, dan folder Applications (
 digambar dengan `buku_induk svg-png`); pengguna tinggal menyeret CLIRA ke Applications.
 Di dalam DMG aplikasinya bernama `CLIRA.app`; zip untuk fitur Pembaruan tetap berisi `Buku Induk.app`
 (pembaruan mengganti aplikasi di tempatnya, apa pun namanya).
+
+## Halaman unduhan & link pendek
+
+Folder `docs/` diterbitkan lewat GitHub Pages (cabang `main`, folder `/docs`):
+
+- https://tiyo1922.github.io/buku-induk/ — halaman unduhan CLIRA
+- https://tiyo1922.github.io/buku-induk/windows — langsung mengunduh installer Windows versi terbaru
+- https://tiyo1922.github.io/buku-induk/mac — langsung mengunduh DMG Mac versi terbaru
+
+Link ini mengarah ke `releases/latest/download/…`, jadi tidak perlu diubah setiap ada rilis baru.

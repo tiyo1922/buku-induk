@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>CLIRA — Buku Induk Anak Didik TK</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Aplikasi untuk mengisi Lembar Buku Induk Anak Didik TK dari file Excel Dapodik.">
+<link rel="icon" href="clira.svg">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#16262B;background:linear-gradient(#fff,#EEF5F5);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem 1rem}
+  main{max-width:34rem;text-align:center}
+  img{width:104px;height:104px}
+  h1{font-size:2rem;margin:.75rem 0 .25rem;letter-spacing:.04em}
+  .ket{color:#66777C;margin:0 0 2rem}
+  .tombol{display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap}
+  a.unduh{display:inline-block;min-width:13rem;padding:.9rem 1.2rem;border-radius:12px;background:#08979D;color:#fff;text-decoration:none;font-weight:600}
+  a.unduh.lain{background:#fff;color:#055B5C;border:1px solid #B4E2E4}
+  a.unduh small{display:block;font-weight:400;opacity:.85;margin-top:.15rem}
+  .catatan{color:#66777C;font-size:.9rem;margin-top:2rem;line-height:1.5}
+  .catatan a{color:#08979D}
+</style>
+</head>
+<body>
+<main>
+  <img src="clira.svg" alt="Logo CLIRA">
+  <h1>CLIRA</h1>
+  <p class="ket">Buku Induk Anak Didik TK, langsung dari file Excel Dapodik.</p>
+  <div class="tombol">
+    <a class="unduh" id="win" href="windows/">Unduh untuk Windows<small>Installer · Windows 10/11 64-bit</small></a>
+    <a class="unduh lain" id="mac" href="mac/">Unduh untuk Mac<small>DMG · Intel &amp; Apple Silicon</small></a>
+  </div>
+  <p class="catatan">
+    Semua data anak tetap tersimpan di komputer sendiri; aplikasi tidak mengirim data ke internet.<br>
+    <a href="https://github.com/tiyo1922/buku-induk/releases/latest">Catatan rilis &amp; file lain</a>
+  </p>
+</main>
+<script>
+  // Tombol untuk sistem pengunjung ditampilkan sebagai tombol utama.
+  if (/Mac/.test(navigator.platform || navigator.userAgent)) {
+    var w = document.getElementById("win"), m = document.getElementById("mac");
+    w.classList.add("lain"); m.classList.remove("lain"); m.parentNode.insertBefore(m, w);
+  }
+</script>
+</body>
+</html>
